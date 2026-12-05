@@ -1,0 +1,818 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IR Remote Hub</title>
+<style>
+  :root {
+    --bg: #e9e7e1; --frame: #1b1b1a;
+    --app: #f7f6f2; --card: #ffffff; --card2: #f0eee8; --line: #e1ded6;
+    --text: #1d1c1a; --muted: #6d6a62; --accent: #3d6fe0; --accent-text: #ffffff; --accent-soft: #e3ebfc;
+    --ok: #1f9d63; --warn: #c98a0c; --bad: #d64545; --hit: #ffd84d; --hit-text: #3a2c00;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #0d0d0c; --frame: #000;
+      --app: #141413; --card: #1e1e1c; --card2: #262624; --line: #2f2e2b;
+      --text: #eeece6; --muted: #a29f96; --accent: #7aa2ff; --accent-text: #0d1a3a; --accent-soft: #1f2a44;
+      --ok: #3ccf8e; --warn: #f0b429; --bad: #ff6b6b; --hit: #ffd84d; --hit-text: #3a2c00;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #0d0d0c; --frame: #000;
+    --app: #141413; --card: #1e1e1c; --card2: #262624; --line: #2f2e2b;
+    --text: #eeece6; --muted: #a29f96; --accent: #7aa2ff; --accent-text: #0d1a3a; --accent-soft: #1f2a44;
+    --ok: #3ccf8e; --warn: #f0b429; --bad: #ff6b6b; --hit: #ffd84d; --hit-text: #3a2c00;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body { background: var(--bg); color: var(--text); font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+         display: flex; justify-content: center; align-items: center; }
+  .phone { position: relative; width: 100%; height: 100%; background: var(--app); display: flex; flex-direction: column; overflow: hidden; }
+  @media (min-width: 600px) and (min-height: 700px) {
+    .phone { width: 412px; height: min(880px, calc(100vh - 40px)); border-radius: 36px; border: 10px solid var(--frame);
+             box-shadow: 0 20px 60px #0004; }
+  }
+  .appbar { display: flex; align-items: center; gap: 8px; padding: 14px 16px 10px; }
+  .appbar h1 { font-size: 20px; font-weight: 650; margin: 0 auto 0 0; }
+  .chip { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted);
+          background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 4px 10px; white-space: nowrap; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--bad); flex: none; }
+  .dot.ok { background: var(--ok); } .dot.warn { background: var(--warn); }
+  main { flex: 1; overflow-y: auto; padding: 4px 16px 24px; }
+  nav.tabs { display: grid; grid-template-columns: repeat(4, 1fr); border-top: 1px solid var(--line); background: var(--card); }
+  nav.tabs button { background: none; border: 0; color: var(--muted); padding: 8px 0 10px; font: inherit; font-size: 12px; cursor: pointer;
+                    display: flex; flex-direction: column; align-items: center; gap: 3px; }
+  nav.tabs button svg { width: 22px; height: 22px; padding: 2px 14px; box-sizing: content-box; border-radius: 999px; }
+  nav.tabs button.on { color: var(--text); font-weight: 600; }
+  nav.tabs button.on svg { background: var(--accent-soft); color: var(--accent); }
+  h2 { font-size: 13px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; margin: 20px 4px 8px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 14px; margin-bottom: 12px; }
+  .hero { text-align: center; padding: 22px 14px; }
+  .hero .label { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .08em; }
+  .hero .big { font-size: 40px; font-weight: 750; margin: 6px 0 2px; line-height: 1.1; min-height: 44px; word-break: break-word; transition: color .15s; }
+  .hero .big.flash { color: var(--accent); }
+  .hero .sub { color: var(--muted); font-size: 13px; min-height: 19px; }
+  .row { display: flex; align-items: center; gap: 10px; padding: 9px 4px; border-bottom: 1px solid var(--line); }
+  .row:last-child { border-bottom: 0; }
+  .row .name { flex: 1; min-width: 0; }
+  .row .name small { display: block; color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .row.hit { background: var(--hit); color: var(--hit-text); border-radius: 10px; }
+  .row.hit small { color: var(--hit-text); }
+  .row.sel { outline: 2px solid var(--accent); border-radius: 10px; }
+  .pill { font-size: 12px; padding: 3px 9px; border-radius: 999px; background: var(--card2); color: var(--muted); white-space: nowrap; }
+  .btn { background: var(--card2); color: var(--text); border: 1px solid var(--line); border-radius: 12px; padding: 9px 14px;
+         font: inherit; font-weight: 600; cursor: pointer; }
+  .btn.primary { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
+  .btn.danger { color: var(--bad); }
+  .btn.small { padding: 5px 10px; font-size: 13px; border-radius: 10px; }
+  .btn:disabled { opacity: .5; cursor: default; }
+  .btn.icon { padding: 6px 9px; }
+  .btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+  select, input[type=text], input[type=number] { font: inherit; color: var(--text); background: var(--card2); border: 1px solid var(--line);
+         border-radius: 10px; padding: 7px 9px; max-width: 100%; }
+  .row select { width: 170px; flex: none; }
+  label.field { display: block; margin: 10px 0; font-size: 13px; color: var(--muted); }
+  label.field input, label.field select { display: block; width: 100%; margin-top: 4px; font-size: 15px; }
+  .err { color: var(--bad); font-size: 13px; margin-top: 4px; min-height: 0; }
+  .muted { color: var(--muted); font-size: 13px; }
+  .dev-head { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+  .dev-head .title { font-weight: 650; font-size: 16px; flex: 1; }
+  .codes { margin-top: 8px; }
+  .scrim { position: absolute; inset: 0; background: #0006; display: flex; align-items: flex-end; z-index: 5; }
+  .scrim.hidden { display: none; }
+  .sheet { background: var(--app); width: 100%; border-radius: 22px 22px 0 0; padding: 10px 18px 22px; max-height: 88%; overflow-y: auto; }
+  .sheet .grab { width: 40px; height: 4px; border-radius: 2px; background: var(--line); margin: 0 auto 10px; }
+  .sheet h3 { margin: 4px 0 6px; font-size: 18px; }
+  .capture { text-align: center; padding: 18px 8px; border: 2px dashed var(--line); border-radius: 16px; margin: 12px 0; }
+  .capture.got { border-style: solid; border-color: var(--ok); }
+  .pulse { width: 46px; height: 46px; border-radius: 50%; background: var(--accent); margin: 0 auto 10px; opacity: .8; }
+  @media (prefers-reduced-motion: no-preference) { .pulse { animation: pulse 1.2s ease-in-out infinite; } }
+  @keyframes pulse { 0%,100% { transform: scale(.7); opacity: .4 } 50% { transform: scale(1); opacity: .9 } }
+  .code { font-family: ui-monospace, Consolas, monospace; font-size: 13px; }
+  #log { font: 12px/1.45 ui-monospace, Consolas, monospace; color: var(--muted); height: 200px; overflow-y: auto; white-space: pre-wrap;
+         background: var(--card2); border-radius: 10px; padding: 8px; margin: 0; word-break: break-all; }
+  .toast { position: absolute; left: 50%; bottom: 76px; transform: translateX(-50%); background: var(--text); color: var(--app);
+           padding: 9px 14px; border-radius: 12px; font-size: 14px; z-index: 9; max-width: 88%; text-align: center;
+           opacity: 0; pointer-events: none; transition: opacity .2s; }
+  .toast.show { opacity: 1; }
+  input[type=range] { width: 100%; }
+  .inline { display: flex; gap: 8px; align-items: center; }
+  .inline input[type=text] { flex: 1; min-width: 0; }
+  .empty { text-align: center; color: var(--muted); padding: 16px 8px; font-size: 14px; }
+</style>
+</head>
+<body>
+<div class="phone" id="phone">
+  <header class="appbar">
+    <h1>IR Remote</h1>
+    <span class="chip" title="IR bridge (Uno)"><span class="dot" id="unoDot"></span><span id="unoText">Uno</span></span>
+    <span class="chip" title="Controller"><span class="dot" id="padDot"></span><span id="padText">Pad</span></span>
+  </header>
+  <main id="view"></main>
+  <nav class="tabs" id="tabs">
+    <button data-tab="play"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 5v14l12-7z" stroke-linejoin="round"/></svg>Play</button>
+    <button data-tab="remotes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="7" y="2.5" width="10" height="19" rx="3"/><circle cx="12" cy="8" r="1.6"/><path d="M10 13h4M10 16.5h4"/></svg>Remotes</button>
+    <button data-tab="map"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 8h10a5 5 0 0 1 4.8 6.3l-.9 3.2a2.4 2.4 0 0 1-4.1 1L14.5 16h-5l-2.3 2.5a2.4 2.4 0 0 1-4.1-1l-.9-3.2A5 5 0 0 1 7 8z" stroke-linejoin="round"/><path d="M7 11v3M5.5 12.5h3"/><circle cx="16.5" cy="11.5" r=".6" fill="currentColor"/><circle cx="18" cy="13.5" r=".6" fill="currentColor"/></svg>Controller</button>
+    <button data-tab="device"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v11M8 7l4-4 4 4M7 14h10v3a3 3 0 0 1-3 3h-4a3 3 0 0 1-3-3z" stroke-linejoin="round"/></svg>Device</button>
+  </nav>
+  <div class="scrim hidden" id="scrim"><div class="sheet" id="sheet"></div></div>
+  <div class="toast" id="toast"></div>
+</div>
+
+<script>
+// =====================================================================
+// Data
+// =====================================================================
+const PROTOCOLS = ['NEC', 'NEC2', 'Onkyo', 'Apple', 'Samsung', 'Samsung48', 'SamsungLG', 'Sony', 'Panasonic',
+  'Kaseikyo_JVC', 'Kaseikyo_Denon', 'Kaseikyo_Sharp', 'Kaseikyo_Mitsubishi', 'Denon', 'Sharp', 'LG', 'JVC', 'RC5', 'RC6'];
+
+// Controller inputs, Chrome "standard" gamepad layout (DualSense)
+const INPUTS = [
+  { id: 'dpad_up', label: 'D-pad ↑', group: 'D-pad', btn: 12 },
+  { id: 'dpad_down', label: 'D-pad ↓', group: 'D-pad', btn: 13 },
+  { id: 'dpad_left', label: 'D-pad ←', group: 'D-pad', btn: 14 },
+  { id: 'dpad_right', label: 'D-pad →', group: 'D-pad', btn: 15 },
+  { id: 'cross', label: '✕ Cross', group: 'Face buttons', btn: 0 },
+  { id: 'circle', label: '○ Circle', group: 'Face buttons', btn: 1 },
+  { id: 'square', label: '□ Square', group: 'Face buttons', btn: 2 },
+  { id: 'triangle', label: '△ Triangle', group: 'Face buttons', btn: 3 },
+  { id: 'l1', label: 'L1', group: 'Shoulders', btn: 4 },
+  { id: 'r1', label: 'R1', group: 'Shoulders', btn: 5 },
+  { id: 'l2', label: 'L2 trigger', group: 'Shoulders', btn: 6, trigger: true },
+  { id: 'r2', label: 'R2 trigger', group: 'Shoulders', btn: 7, trigger: true },
+  { id: 'ls_up', label: 'Left stick ↑', group: 'Sticks', axis: 1, dir: -1 },
+  { id: 'ls_down', label: 'Left stick ↓', group: 'Sticks', axis: 1, dir: 1 },
+  { id: 'ls_left', label: 'Left stick ←', group: 'Sticks', axis: 0, dir: -1 },
+  { id: 'ls_right', label: 'Left stick →', group: 'Sticks', axis: 0, dir: 1 },
+  { id: 'l3', label: 'L3 (press left stick)', group: 'Sticks', btn: 10 },
+  { id: 'rs_up', label: 'Right stick ↑', group: 'Sticks', axis: 3, dir: -1 },
+  { id: 'rs_down', label: 'Right stick ↓', group: 'Sticks', axis: 3, dir: 1 },
+  { id: 'rs_left', label: 'Right stick ←', group: 'Sticks', axis: 2, dir: -1 },
+  { id: 'rs_right', label: 'Right stick →', group: 'Sticks', axis: 2, dir: 1 },
+  { id: 'r3', label: 'R3 (press right stick)', group: 'Sticks', btn: 11 },
+  { id: 'options', label: 'Options', group: 'System', btn: 9 },
+  { id: 'create', label: 'Create', group: 'System', btn: 8 },
+  { id: 'ps', label: 'PS button', group: 'System', btn: 16 },
+  { id: 'touchpad', label: 'Touchpad click', group: 'System', btn: 17 },
+];
+const INPUT_BY_ID = Object.fromEntries(INPUTS.map(i => [i.id, i]));
+
+function code(id, name, proto, addr, cmd, bits = 0) { return { id, name, proto, addr, cmd, bits }; }
+
+function defaultState() {
+  const R = 0xC7EA;
+  return {
+    version: 1,
+    devices: [
+      { id: 'roku', name: 'Roku TV', open: true, codes: [
+        code('up', 'Up', 'NEC', R, 0x99), code('down', 'Down', 'NEC', R, 0x33),
+        code('left', 'Left', 'NEC', R, 0x1E), code('right', 'Right', 'NEC', R, 0x2D),
+        code('ok', 'OK', 'NEC', R, 0x2A), code('back', 'Back', 'NEC', R, 0x66),
+        code('home', 'Home', 'NEC', R, 0x03), code('options', 'Options ✱', 'NEC', R, 0x61),
+        code('play', 'Play / Pause', 'NEC', R, 0x4C), code('rew', 'Rewind', 'NEC', R, 0x34),
+        code('ffwd', 'Fast forward', 'NEC', R, 0x55), code('replay', 'Instant replay', 'NEC', R, 0x78),
+        code('volup', 'TV volume +', 'NEC', R, 0x0F), code('voldown', 'TV volume −', 'NEC', R, 0x10),
+        code('mute', 'TV mute', 'NEC', R, 0x20), code('power', 'Power', 'NEC', R, 0x17),
+      ] },
+      { id: 'soundbar', name: 'Soundbar', open: false, codes: [
+        code('volup', 'Volume +', 'NEC', 0x0, 0x19), code('voldown', 'Volume −', 'NEC', 0x0, 0x16),
+      ] },
+    ],
+    profiles: [{ id: 'roku-games', name: 'Roku games', map: {
+      dpad_up: 'roku/up', dpad_down: 'roku/down', dpad_left: 'roku/left', dpad_right: 'roku/right',
+      ls_up: 'roku/up', ls_down: 'roku/down', ls_left: 'roku/left', ls_right: 'roku/right',
+      cross: 'roku/ok', circle: 'roku/back', triangle: 'roku/mute', ps: 'roku/home', options: 'roku/power',
+      l1: 'soundbar/voldown', r1: 'soundbar/volup', l2: 'roku/rew', r2: 'roku/ffwd',
+      r3: 'roku/play', l3: 'roku/options',
+    } }],
+    activeProfile: 'roku-games',
+    sens: { stick: 0.6, trigger: 0.5 },
+  };
+}
+
+const STORE_KEY = 'irhub.v1';
+let state = load();
+function load() {
+  try {
+    const s = JSON.parse(localStorage.getItem(STORE_KEY));
+    if (s && s.version === 1 && Array.isArray(s.devices) && Array.isArray(s.profiles)) return s;
+  } catch (e) {}
+  return defaultState();
+}
+let saveTimer = null;
+function save() {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => { try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (e) {} }, 150);
+}
+
+const profile = () => state.profiles.find(p => p.id === state.activeProfile) || state.profiles[0];
+function findCode(ref) {
+  if (!ref) return null;
+  const [d, c] = ref.split('/');
+  const dev = state.devices.find(x => x.id === d);
+  const cd = dev && dev.codes.find(x => x.id === c);
+  return cd ? { dev, code: cd } : null;
+}
+function uid(prefix) { return prefix + Math.random().toString(36).slice(2, 8); }
+const hex = n => '0x' + Number(n).toString(16).toUpperCase();
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+function codeDesc(c) {
+  return c.raw ? `Raw · ${c.raw.t.length} timings` : `${c.proto} · ${hex(c.addr)} · ${hex(c.cmd)}`;
+}
+function sameCode(a, b) {
+  if (a.raw || b.raw) return false;
+  return a.proto.toLowerCase() === b.proto.toLowerCase() && a.addr === b.addr && a.cmd === b.cmd;
+}
+
+// =====================================================================
+// Serial link to the IR bridge
+// =====================================================================
+let port = null, writer = null, linkReady = false, fwVersion = null, readyTimer = null;
+const enc = new TextEncoder();
+const logLines = [];
+
+function log(msg) {
+  const t = new Date().toLocaleTimeString([], { hour12: false });
+  logLines.push(`${t}  ${msg}`);
+  if (logLines.length > 300) logLines.shift();
+  const el = document.getElementById('log');
+  if (el) { el.textContent = logLines.join('\n'); el.scrollTop = el.scrollHeight; }
+}
+
+function writeLine(line, quiet) {
+  if (!writer || !linkReady) return false;
+  writer.write(enc.encode(line + '\n')).catch(e => log('Write failed: ' + e.message));
+  if (!quiet) log('→ ' + (line.length > 70 ? line.slice(0, 70) + '…' : line));
+  return true;
+}
+
+function codeLine(mode, c) {   // mode: 'press' or 'tap'
+  if (c.raw) return `${mode === 'press' ? 'W' : 'X'} ${c.raw.khz} ${c.raw.t.join(',')}`;
+  return `${mode === 'press' ? 'P' : 'T'} ${c.proto} ${hex(c.addr)} ${hex(c.cmd)}${c.bits ? ' ' + c.bits : ''}`;
+}
+
+async function connect() {
+  if (!('serial' in navigator)) { toast('Web Serial needs Chrome or Edge on a computer'); return; }
+  try {
+    port = await navigator.serial.requestPort();
+    await port.open({ baudRate: 115200 });
+  } catch (e) { log('Connect cancelled: ' + e.message); return; }
+  writer = port.writable.getWriter();
+  linkReady = false; fwVersion = null;
+  setUno('warn', 'Starting');
+  log('Port open, waiting for the Uno to restart…');
+  readLoop();
+  // The Uno restarts when the port opens. If READY was missed, ask for status.
+  readyTimer = setTimeout(() => {
+    if (linkReady) return;
+    linkReady = true; writeLine('?', true); linkReady = false;
+    readyTimer = setTimeout(() => {
+      if (!linkReady) { setUno('bad', 'No bridge'); log('No reply. Is ir_bridge.ino uploaded? (115200 baud)'); toast('No reply from the Uno: upload ir_bridge.ino'); }
+    }, 1500);
+  }, 2500);
+  render();
+}
+
+async function disconnect() {
+  try { if (writer) { writer.releaseLock(); } if (port) await port.close(); } catch (e) {}
+  port = writer = null; linkReady = false; setUno('', 'Uno'); log('Disconnected.'); render();
+}
+
+function markReady(v) {
+  clearTimeout(readyTimer);
+  if (!linkReady) { linkReady = true; log('IR bridge ready' + (v ? ' (protocol v' + v + ')' : '') + '.'); }
+  if (v) fwVersion = v;
+  setUno('ok', 'Ready');
+  if (sheetState && sheetState.type === 'learn') writeLine('L 1', true);
+  render();
+}
+
+async function readLoop() {
+  const dec = new TextDecoderStream();
+  port.readable.pipeTo(dec.writable).catch(() => {});
+  const reader = dec.readable.getReader();
+  let buf = '';
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buf += value;
+      let i;
+      while ((i = buf.indexOf('\n')) >= 0) {
+        const line = buf.slice(0, i).trim(); buf = buf.slice(i + 1);
+        if (line) handleLine(line);
+      }
+    }
+  } catch (e) { log('Read stopped: ' + e.message); }
+}
+
+function handleLine(line) {
+  const p = line.split(/\s+/);
+  switch (p[0]) {
+    case 'READY':
+      if (p[1] === 'IRBRIDGE') markReady(p[2]);
+      else { setUno('bad', 'Old sketch'); log('Found an older sketch. Upload ir_bridge.ino.'); toast('Old sketch on the Uno: upload ir_bridge.ino'); }
+      return;
+    case 'STATUS': markReady(fwVersion); log('← ' + line); return;
+    case 'RX': onReceived({ proto: p[1], addr: parseInt(p[2], 16), cmd: parseInt(p[3], 16), bits: Number(p[4]) || 0 }); log('← ' + line); return;
+    case 'RXRAW': onReceived({ raw: { khz: Number(p[1]) || 38, t: (p[2] || '').split(',').map(Number).filter(n => n > 0) } }); log('← RXRAW ' + (p[2] || '').split(',').length + ' timings'); return;
+    case 'ERR': log('← ' + line); toast('Uno: ' + line.slice(4).replace(/_/g, ' ').toLowerCase()); return;
+    default: log('← ' + line);
+  }
+}
+
+if ('serial' in navigator) {
+  navigator.serial.addEventListener('disconnect', () => {
+    port = writer = null; linkReady = false; setUno('', 'Uno'); log('Uno unplugged.'); render();
+  });
+}
+
+// =====================================================================
+// Holding: press -> P/W, heartbeat ~ every 100 ms, release -> U
+// =====================================================================
+let active = null;   // { key, label, code }
+function pressCode(key, label, c, dev) {
+  active = { key, c };
+  showLast(c.name, dev.name + ' · ' + label);
+  if (!writeLine(codeLine('press', c), true)) toast('Uno not connected');
+}
+function releaseKey(key) {
+  if (!active || active.key !== key) return;
+  active = null;
+  writeLine('U', true);
+}
+setInterval(() => { if (active) writeLine('~', true); }, 100);
+window.addEventListener('blur', () => { if (active) releaseKey(active.key); });
+document.addEventListener('visibilitychange', () => { if (document.hidden && active) releaseKey(active.key); });
+
+function tapCode(c, dev) {
+  showLast(c.name, dev.name + ' · test');
+  if (!writeLine(codeLine('tap', c))) toast('Uno not connected');
+}
+
+let lastShown = { big: '—', sub: 'Press a mapped button on the controller' };
+function showLast(big, sub) {
+  lastShown = { big, sub };
+  const b = document.getElementById('lastBig'), s = document.getElementById('lastSub');
+  if (b) { b.textContent = big; b.classList.add('flash'); clearTimeout(showLast.t); showLast.t = setTimeout(() => b.classList.remove('flash'), 160); }
+  if (s) s.textContent = sub;
+}
+
+// =====================================================================
+// Controller
+// =====================================================================
+const hyst = {};
+const down = {};
+let padName = null;
+
+function readInput(pad, inp) {
+  if (inp.axis !== undefined) {
+    const v = (pad.axes[inp.axis] || 0) * inp.dir, on = state.sens.stick;
+    hyst[inp.id] = hyst[inp.id] ? v > on - 0.2 : v > on;
+    return hyst[inp.id];
+  }
+  const b = pad.buttons[inp.btn];
+  if (!b) return false;
+  if (inp.trigger) {
+    const on = state.sens.trigger;
+    hyst[inp.id] = hyst[inp.id] ? b.value > Math.max(0.05, on - 0.2) : b.value > on;
+    return hyst[inp.id];
+  }
+  return b.pressed;
+}
+
+function poll() {
+  const pad = [...(navigator.getGamepads ? navigator.getGamepads() : [])].find(p => p);
+  if (pad && !padName) { padName = pad.id; setPad('ok', 'Ready'); log('Controller: ' + pad.id); }
+  if (!pad && padName) { padName = null; setPad('', 'Pad'); }
+  if (pad) {
+    for (const inp of INPUTS) {
+      const on = readInput(pad, inp);
+      if (on && !down[inp.id]) inputDown(inp);
+      if (!on && down[inp.id]) inputUp(inp);
+      down[inp.id] = on;
+    }
+  }
+  requestAnimationFrame(poll);
+}
+
+function inputDown(inp) {
+  setHit(inp.id, true);
+  if (sheetState) return;                       // a sheet (learn, edit) is open: ignore
+  if (tab === 'play') {
+    const found = findCode(profile().map[inp.id]);
+    if (found) pressCode(inp.id, inp.label, found.code, found.dev);
+    else showLast('Not mapped', inp.label);
+  } else if (tab === 'map') {
+    selectInput(inp.id);
+  }
+}
+function inputUp(inp) {
+  setHit(inp.id, false);
+  releaseKey(inp.id);
+}
+function setHit(id, on) {
+  document.querySelectorAll(`[data-input="${id}"]`).forEach(el => el.classList.toggle('hit', on));
+}
+
+window.addEventListener('gamepadconnected', e => { padName = e.gamepad.id; setPad('ok', 'Ready'); log('Controller: ' + e.gamepad.id); });
+window.addEventListener('gamepaddisconnected', () => { padName = null; setPad('', 'Pad'); log('Controller disconnected.'); });
+
+// =====================================================================
+// UI helpers
+// =====================================================================
+const CHIP_TEXT = { Ready: 'ready', Starting: 'starting', 'No bridge': 'no bridge', 'Old sketch': 'old sketch' };
+function setUno(cls, text) { const d = document.getElementById('unoDot'); d.className = 'dot ' + cls; document.getElementById('unoText').textContent = CHIP_TEXT[text] ? 'Uno ' + CHIP_TEXT[text] : 'Uno'; }
+function setPad(cls, text) { const d = document.getElementById('padDot'); d.className = 'dot ' + cls; document.getElementById('padText').textContent = text === 'Ready' ? 'Pad ready' : 'Pad'; }
+function toast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.classList.add('show');
+  clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('show'), 2600);
+}
+
+function codeOptions(selected) {
+  let h = `<option value="">— Not mapped —</option>`;
+  for (const d of state.devices) {
+    h += `<optgroup label="${esc(d.name)}">`;
+    for (const c of d.codes) {
+      const v = d.id + '/' + c.id;
+      h += `<option value="${esc(v)}"${v === selected ? ' selected' : ''}>${esc(c.name)}</option>`;
+    }
+    h += `</optgroup>`;
+  }
+  return h;
+}
+
+// =====================================================================
+// Screens
+// =====================================================================
+let tab = 'play';
+let selectedInput = null;
+
+function render() {
+  document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
+  const v = document.getElementById('view');
+  const keep = v.scrollTop;
+  v.innerHTML = ({ play: viewPlay, remotes: viewRemotes, map: viewMap, device: viewDevice })[tab]();
+  v.scrollTop = keep;
+  for (const id in down) if (down[id]) setHit(id, true);
+  const l = document.getElementById('log'); if (l) { l.textContent = logLines.join('\n'); l.scrollTop = l.scrollHeight; }
+}
+
+function viewPlay() {
+  const p = profile();
+  const groups = {};
+  for (const inp of INPUTS) {
+    const f = findCode(p.map[inp.id]);
+    if (!f) continue;
+    (groups[inp.group] = groups[inp.group] || []).push(
+      `<div class="row" data-input="${inp.id}"><div class="name">${esc(inp.label)}</div><span class="pill">${esc(f.dev.name)}</span><b>${esc(f.code.name)}</b></div>`);
+  }
+  const rows = Object.entries(groups).map(([g, r]) => `<h2>${esc(g)}</h2><div class="card">${r.join('')}</div>`).join('');
+  return `
+    ${!linkReady ? `<div class="card"><b>Not connected</b><div class="muted">Plug in the Uno, then connect it on the Device tab.</div>
+      <div class="btns"><button class="btn primary" data-action="connect">Connect Uno</button></div></div>` : ''}
+    <div class="card hero">
+      <div class="label">Last command</div>
+      <div class="big" id="lastBig">${esc(lastShown.big)}</div>
+      <div class="sub" id="lastSub">${esc(lastShown.sub)}</div>
+    </div>
+    <div class="inline"><span class="muted">Profile</span><select data-action="profile" style="flex:1">${state.profiles.map(pr =>
+      `<option value="${esc(pr.id)}"${pr.id === p.id ? ' selected' : ''}>${esc(pr.name)}</option>`).join('')}</select></div>
+    ${rows || '<div class="empty">Nothing mapped yet. Use the Controller tab.</div>'}`;
+}
+
+function viewRemotes() {
+  return `
+    <p class="muted" style="margin:8px 4px 12px">Tap ▶ to test a code. Use “Learn” to copy a button from any IR remote.</p>
+    ${state.devices.map(d => `
+      <div class="card">
+        <div class="dev-head" data-action="toggleDev" data-dev="${esc(d.id)}">
+          <span class="title">${esc(d.name)}</span><span class="pill">${d.codes.length} buttons</span><span>${d.open ? '▾' : '▸'}</span>
+        </div>
+        ${d.open ? `
+          <div class="codes">
+            ${d.codes.map(c => `
+              <div class="row">
+                <div class="name">${esc(c.name)}<small class="code">${esc(codeDesc(c))}</small></div>
+                <button class="btn small icon" data-action="test" data-dev="${esc(d.id)}" data-code="${esc(c.id)}" aria-label="Test ${esc(c.name)}">▶</button>
+                <button class="btn small icon" data-action="editCode" data-dev="${esc(d.id)}" data-code="${esc(c.id)}" aria-label="Edit ${esc(c.name)}">✎</button>
+              </div>`).join('') || '<div class="empty">No buttons yet.</div>'}
+          </div>
+          <div class="btns">
+            <button class="btn primary small" data-action="learn" data-dev="${esc(d.id)}">Learn button</button>
+            <button class="btn small" data-action="addCode" data-dev="${esc(d.id)}">Add by code</button>
+            <button class="btn small" data-action="editDev" data-dev="${esc(d.id)}">Rename / delete</button>
+          </div>` : ''}
+      </div>`).join('')}
+    <div class="btns"><button class="btn" data-action="addDev">+ Add remote</button></div>`;
+}
+
+function viewMap() {
+  const p = profile();
+  let lastGroup = null, h = '';
+  for (const inp of INPUTS) {
+    if (inp.group !== lastGroup) { if (lastGroup) h += '</div>'; h += `<h2>${esc(inp.group)}</h2><div class="card">`; lastGroup = inp.group; }
+    const mapped = findCode(p.map[inp.id]);
+    h += `<div class="row${selectedInput === inp.id ? ' sel' : ''}" data-input="${inp.id}" id="row-${inp.id}">
+      <div class="name">${esc(inp.label)}<small>${mapped ? esc(mapped.dev.name) : '&nbsp;'}</small></div>
+      <select data-action="assign" data-input-id="${inp.id}" aria-label="Command for ${esc(inp.label)}">${codeOptions(p.map[inp.id] || '')}</select></div>`;
+  }
+  h += '</div>';
+  return `
+    <div class="card">
+      <div class="inline"><select data-action="profile" style="flex:1">${state.profiles.map(pr =>
+        `<option value="${esc(pr.id)}"${pr.id === p.id ? ' selected' : ''}>${esc(pr.name)}</option>`).join('')}</select>
+        <button class="btn small" data-action="newProfile">Copy</button>
+        <button class="btn small" data-action="editProfile">Edit</button></div>
+      <p class="muted" style="margin:10px 0 0">Press any button on the controller to jump to it, then pick what it sends. Buttons don't send IR on this tab.</p>
+    </div>
+    ${h}
+    <h2>Sensitivity</h2>
+    <div class="card">
+      <label class="field">Triggers count as pressed past <b id="trigVal">${Math.round(state.sens.trigger * 100)}%</b>
+        <input type="range" min="0.1" max="0.95" step="0.05" value="${state.sens.trigger}" data-action="sens" data-key="trigger"></label>
+      <label class="field">Sticks count as pushed past <b id="stickVal">${Math.round(state.sens.stick * 100)}%</b>
+        <input type="range" min="0.3" max="0.95" step="0.05" value="${state.sens.stick}" data-action="sens" data-key="stick"></label>
+    </div>`;
+}
+
+function viewDevice() {
+  return `
+    <h2>IR bridge (Uno)</h2>
+    <div class="card">
+      <div class="row"><div class="name">Status</div><b>${linkReady ? 'Connected' : port ? 'Starting…' : 'Not connected'}</b></div>
+      ${fwVersion ? `<div class="row"><div class="name">Bridge protocol</div><b>v${esc(fwVersion)}</b></div>` : ''}
+      <div class="btns">${port ? `<button class="btn" data-action="disconnect">Disconnect</button>`
+        : `<button class="btn primary" data-action="connect">Connect Uno</button>`}</div>
+      <p class="muted" style="margin:10px 0 0">Needs <span class="code">ir_bridge.ino</span> on the Uno. Close the Arduino Serial Monitor first: only one program can use the port.</p>
+    </div>
+    <h2>Controller</h2>
+    <div class="card">
+      <div class="row"><div class="name">Status</div><b>${padName ? 'Connected' : 'Press any button'}</b></div>
+      ${padName ? `<div class="muted code">${esc(padName)}</div>` : '<p class="muted" style="margin:6px 0 0">Pair the PS5 controller in Windows Bluetooth settings, then press a button with this page open.</p>'}
+    </div>
+    <h2>Log</h2>
+    <div class="card">
+      <pre id="log"></pre>
+      <div class="inline" style="margin-top:8px"><input type="text" id="cmdIn" placeholder="Command, e.g. T NEC 0xC7EA 0x99" aria-label="Command to send">
+        <button class="btn small" data-action="sendCmd">Send</button></div>
+      <div class="err" id="cmdErr"></div>
+    </div>
+    <h2>Backup</h2>
+    <div class="card">
+      <p class="muted" style="margin:0 0 6px">Your remotes and mappings are saved in this browser. Export a copy to keep them safe or move them to the phone app later.</p>
+      <div class="btns">
+        <button class="btn small" data-action="export">Export</button>
+        <button class="btn small" data-action="import">Import</button>
+        <button class="btn small danger" data-action="reset">Reset to defaults</button>
+      </div>
+      <input type="file" id="importFile" accept=".json,application/json" hidden>
+    </div>`;
+}
+
+// =====================================================================
+// Bottom sheets: learn, add/edit code, devices, profiles, confirm
+// =====================================================================
+let sheetState = null;
+
+function openSheet(s) { sheetState = s; document.getElementById('scrim').classList.remove('hidden'); renderSheet(); }
+function closeSheet() {
+  if (sheetState && sheetState.type === 'learn') writeLine('L 0', true);
+  sheetState = null; document.getElementById('scrim').classList.add('hidden'); render();
+}
+
+function renderSheet() {
+  const s = sheetState, el = document.getElementById('sheet');
+  if (!s) return;
+  let h = '<div class="grab"></div>';
+  if (s.type === 'learn') {
+    const dev = state.devices.find(d => d.id === s.dev);
+    const dup = s.capture && dev.codes.find(c => sameCode(c, s.capture));
+    h += `<h3>Learn a button · ${esc(dev.name)}</h3>`;
+    if (!linkReady) h += `<p class="err">The Uno isn't connected. Connect it on the Device tab first.</p>`;
+    if (!s.capture) {
+      h += `<div class="capture"><div class="pulse"></div><b>Point the remote at the IR receiver and press one button</b>
+        <div class="muted">Hold it 15–30 cm from the receiver's dark dome.</div></div>`;
+    } else {
+      h += `<div class="capture got"><b>Got it${s.seen > 1 ? ` · same code ${s.seen}×` : ''}</b>
+        <div class="code" style="margin-top:4px">${esc(codeDesc(s.capture))}</div>
+        <div class="muted">${s.seen > 1 ? 'Consistent. Ready to save.' : 'Press the same button again to double-check (optional).'}</div>
+        ${dup ? `<div class="err">Already saved in this remote as “${esc(dup.name)}”.</div>` : ''}</div>
+        <label class="field">Button name<input type="text" id="learnName" value="${esc(s.name || '')}" placeholder="e.g. Volume +" maxlength="40"></label>
+        <div class="err" id="learnErr"></div>`;
+    }
+    h += `<div class="btns">
+      ${s.capture ? `<button class="btn primary" data-action="learnSave">Save</button><button class="btn" data-action="learnTest">Test</button>` : ''}
+      <button class="btn" data-action="closeSheet">${s.capture ? 'Cancel' : 'Close'}</button></div>`;
+  } else if (s.type === 'code') {
+    const c = s.code;
+    h += `<h3>${s.isNew ? 'Add a button by code' : 'Edit button'}</h3>`;
+    h += `<label class="field">Name<input type="text" id="fName" value="${esc(c.name || '')}" maxlength="40"></label>`;
+    if (c.raw) {
+      h += `<p class="muted">Raw code · ${c.raw.t.length} timings at ${c.raw.khz} kHz</p>`;
+    } else {
+      h += `<label class="field">Protocol<select id="fProto">${PROTOCOLS.map(p => `<option${p.toLowerCase() === (c.proto || 'NEC').toLowerCase() ? ' selected' : ''}>${p}</option>`).join('')}</select></label>
+        <div class="inline"><label class="field" style="flex:1">Address<input type="text" id="fAddr" value="${c.addr !== undefined ? hex(c.addr) : ''}" placeholder="0xC7EA"></label>
+        <label class="field" style="flex:1">Command<input type="text" id="fCmd" value="${c.cmd !== undefined ? hex(c.cmd) : ''}" placeholder="0x99"></label>
+        <label class="field" style="width:80px">Bits<input type="text" id="fBits" value="${c.bits || ''}" placeholder="auto"></label></div>`;
+    }
+    h += `<div class="err" id="codeErr"></div>
+      <div class="btns"><button class="btn primary" data-action="codeSave">Save</button>
+      ${!c.raw ? '<button class="btn" data-action="codeTest">Test</button>' : ''}
+      ${!s.isNew ? '<button class="btn danger" data-action="codeDelete">Delete</button>' : ''}
+      <button class="btn" data-action="closeSheet">Cancel</button></div>`;
+  } else if (s.type === 'name') {
+    h += `<h3>${esc(s.title)}</h3><label class="field">Name<input type="text" id="fName" value="${esc(s.value || '')}" maxlength="40"></label>
+      <div class="err" id="nameErr"></div>
+      <div class="btns"><button class="btn primary" data-action="nameSave">Save</button>
+      ${s.canDelete ? `<button class="btn danger" data-action="nameDelete">Delete</button>` : ''}
+      <button class="btn" data-action="closeSheet">Cancel</button></div>`;
+  } else if (s.type === 'confirm') {
+    h += `<h3>${esc(s.title)}</h3><p>${esc(s.text)}</p>
+      <div class="btns"><button class="btn danger" data-action="confirmYes">${esc(s.yes)}</button><button class="btn" data-action="closeSheet">Cancel</button></div>`;
+  }
+  el.innerHTML = h;
+  const first = el.querySelector('input[type=text]');
+  if (first && !s.focused) { first.focus(); s.focused = true; }
+}
+
+function onReceived(c) {
+  if (!sheetState || sheetState.type !== 'learn') return;
+  const s = sheetState;
+  const nameEl = document.getElementById('learnName');
+  if (nameEl) s.name = nameEl.value;
+  if (s.capture && !c.raw && sameCode(s.capture, c)) s.seen++;
+  else { s.capture = c; s.seen = 1; s.focused = false; }
+  renderSheet();
+}
+
+function parseNum(v) {
+  v = String(v).trim();
+  if (!v) return NaN;
+  const n = /^0x/i.test(v) ? parseInt(v, 16) : /^[0-9]+$/.test(v) ? parseInt(v, 10) : /^[0-9a-f]+$/i.test(v) ? parseInt(v, 16) : NaN;
+  return n >= 0 && n <= 0xFFFF ? n : NaN;
+}
+
+// =====================================================================
+// Events
+// =====================================================================
+document.getElementById('tabs').addEventListener('click', e => {
+  const b = e.target.closest('button[data-tab]'); if (!b) return;
+  if (active) releaseKey(active.key);
+  tab = b.dataset.tab; selectedInput = null; document.getElementById('view').scrollTop = 0; render();
+});
+
+document.addEventListener('click', e => {
+  const t = e.target.closest('[data-action]');
+  if (!t || t.tagName === 'SELECT' || t.type === 'range') return;
+  const a = t.dataset.action, dev = state.devices.find(d => d.id === t.dataset.dev);
+  const c = dev && dev.codes.find(x => x.id === t.dataset.code);
+  const s = sheetState;
+  switch (a) {
+    case 'connect': connect(); break;
+    case 'disconnect': disconnect(); break;
+    case 'toggleDev': dev.open = !dev.open; save(); render(); break;
+    case 'test': tapCode(c, dev); break;
+    case 'learn':
+      if (active) releaseKey(active.key);
+      openSheet({ type: 'learn', dev: dev.id, capture: null, seen: 0 });
+      writeLine('L 1', true); break;
+    case 'learnTest': if (s.capture) tapCode({ ...s.capture, name: 'Learned code' }, state.devices.find(d => d.id === s.dev)); break;
+    case 'learnSave': {
+      const name = document.getElementById('learnName').value.trim();
+      if (!name) { document.getElementById('learnErr').textContent = 'Enter a name for this button'; return; }
+      const d = state.devices.find(x => x.id === s.dev);
+      d.codes.push({ id: uid('c'), name, ...s.capture }); d.open = true;
+      save(); toast(`Saved “${name}”`);
+      closeSheet(); break;
+    }
+    case 'addCode': openSheet({ type: 'code', isNew: true, dev: dev.id, code: { proto: 'NEC' } }); break;
+    case 'editCode': openSheet({ type: 'code', isNew: false, dev: dev.id, code: { ...c } }); break;
+    case 'codeTest': case 'codeSave': {
+      const errEl = document.getElementById('codeErr');
+      const name = document.getElementById('fName').value.trim();
+      let out = { ...s.code, name };
+      if (!s.code.raw) {
+        const addr = parseNum(document.getElementById('fAddr').value), cmd = parseNum(document.getElementById('fCmd').value);
+        const bitsTxt = document.getElementById('fBits').value.trim(), bits = bitsTxt ? Number(bitsTxt) : 0;
+        if (isNaN(addr)) { errEl.textContent = 'Address must be a number, e.g. 0xC7EA'; return; }
+        if (isNaN(cmd)) { errEl.textContent = 'Command must be a number, e.g. 0x99'; return; }
+        if (bitsTxt && !(bits > 0 && bits <= 64)) { errEl.textContent = 'Bits must be blank or 1–64'; return; }
+        out = { ...out, proto: document.getElementById('fProto').value, addr, cmd, bits };
+      }
+      if (a === 'codeTest') { tapCode({ ...out, name: name || 'Test' }, state.devices.find(d => d.id === s.dev)); return; }
+      if (!name) { errEl.textContent = 'Enter a name for this button'; return; }
+      const d = state.devices.find(x => x.id === s.dev);
+      if (s.isNew) d.codes.push({ ...out, id: uid('c') });
+      else d.codes[d.codes.findIndex(x => x.id === out.id)] = out;
+      save(); closeSheet(); break;
+    }
+    case 'codeDelete': {
+      const d = state.devices.find(x => x.id === s.dev);
+      d.codes = d.codes.filter(x => x.id !== s.code.id);
+      const ref = d.id + '/' + s.code.id;
+      state.profiles.forEach(p => { for (const k in p.map) if (p.map[k] === ref) delete p.map[k]; });
+      save(); closeSheet(); toast('Button deleted'); break;
+    }
+    case 'addDev': openSheet({ type: 'name', title: 'Add a remote', value: '', kind: 'newDev' }); break;
+    case 'editDev': openSheet({ type: 'name', title: 'Rename remote', value: dev.name, kind: 'dev', dev: dev.id, canDelete: true }); break;
+    case 'newProfile': openSheet({ type: 'name', title: 'Copy this profile as…', value: profile().name + ' copy', kind: 'newProfile' }); break;
+    case 'editProfile': openSheet({ type: 'name', title: 'Rename profile', value: profile().name, kind: 'profile', canDelete: state.profiles.length > 1 }); break;
+    case 'nameSave': {
+      const v = document.getElementById('fName').value.trim();
+      if (!v) { document.getElementById('nameErr').textContent = 'Enter a name'; return; }
+      if (s.kind === 'newDev') state.devices.push({ id: uid('d'), name: v, open: true, codes: [] });
+      if (s.kind === 'dev') state.devices.find(d => d.id === s.dev).name = v;
+      if (s.kind === 'newProfile') { const p = { id: uid('p'), name: v, map: { ...profile().map } }; state.profiles.push(p); state.activeProfile = p.id; }
+      if (s.kind === 'profile') profile().name = v;
+      save(); closeSheet(); break;
+    }
+    case 'nameDelete':
+      if (s.kind === 'dev') {
+        const d = state.devices.find(x => x.id === s.dev);
+        openSheet({ type: 'confirm', title: `Delete “${d.name}”?`, text: `Its ${d.codes.length} buttons will be removed from every profile.`, yes: 'Delete remote', kind: 'delDev', dev: d.id });
+      } else if (s.kind === 'profile') {
+        openSheet({ type: 'confirm', title: `Delete profile “${profile().name}”?`, text: 'Its button mapping will be lost.', yes: 'Delete profile', kind: 'delProfile' });
+      }
+      break;
+    case 'confirmYes':
+      if (s.kind === 'delDev') {
+        state.devices = state.devices.filter(d => d.id !== s.dev);
+        state.profiles.forEach(p => { for (const k in p.map) if (p.map[k].startsWith(s.dev + '/')) delete p.map[k]; });
+      }
+      if (s.kind === 'delProfile') { state.profiles = state.profiles.filter(p => p.id !== state.activeProfile); state.activeProfile = state.profiles[0].id; }
+      if (s.kind === 'reset') { state = defaultState(); toast('Reset to defaults'); }
+      save(); closeSheet(); break;
+    case 'closeSheet': closeSheet(); break;
+    case 'sendCmd': {
+      const inp = document.getElementById('cmdIn'), err = document.getElementById('cmdErr');
+      const v = inp.value.trim();
+      if (!v) { err.textContent = 'Type a command first'; return; }
+      if (!writeLine(v)) { err.textContent = 'Uno not connected'; return; }
+      err.textContent = ''; inp.value = ''; break;
+    }
+    case 'export': {
+      const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+      const aEl = document.createElement('a'); aEl.href = URL.createObjectURL(blob); aEl.download = 'ir-remote-backup.json'; aEl.click();
+      setTimeout(() => URL.revokeObjectURL(aEl.href), 1000); break;
+    }
+    case 'import': document.getElementById('importFile').click(); break;
+    case 'reset': openSheet({ type: 'confirm', title: 'Reset to defaults?', text: 'Learned buttons, extra remotes and profiles will be removed. Export first if you want a copy.', yes: 'Reset', kind: 'reset' }); break;
+  }
+});
+
+document.addEventListener('change', e => {
+  const t = e.target;
+  if (t.dataset.action === 'profile') { state.activeProfile = t.value; save(); render(); }
+  if (t.dataset.action === 'assign') {
+    const p = profile();
+    if (t.value) p.map[t.dataset.inputId] = t.value; else delete p.map[t.dataset.inputId];
+    save();
+    const f = findCode(t.value), sm = t.closest('.row').querySelector('small');
+    if (sm) sm.innerHTML = f ? esc(f.dev.name) : '&nbsp;';
+  }
+  if (t.id === 'importFile' && t.files[0]) {
+    t.files[0].text().then(txt => {
+      const s = JSON.parse(txt);
+      if (!(s && s.version === 1 && Array.isArray(s.devices) && Array.isArray(s.profiles) && s.profiles.length)) throw new Error('bad');
+      state = s; save(); render(); toast('Backup imported');
+    }).catch(() => toast('That file isn’t an IR Remote backup')).finally(() => { t.value = ''; });
+  }
+});
+
+document.addEventListener('input', e => {
+  const t = e.target;
+  if (t.dataset.action === 'sens') {
+    state.sens[t.dataset.key] = Number(t.value);
+    document.getElementById(t.dataset.key === 'trigger' ? 'trigVal' : 'stickVal').textContent = Math.round(t.value * 100) + '%';
+    save();
+  }
+  if (t.id === 'cmdIn') document.getElementById('cmdErr').textContent = '';
+  if (['learnName', 'fName', 'fAddr', 'fCmd', 'fBits'].includes(t.id)) {
+    const err = document.getElementById('learnErr') || document.getElementById('codeErr') || document.getElementById('nameErr');
+    if (err) err.textContent = '';
+  }
+});
+
+document.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && e.target.id === 'cmdIn') document.querySelector('[data-action="sendCmd"]').click();
+  if (e.key === 'Escape' && sheetState) closeSheet();
+});
+document.getElementById('scrim').addEventListener('click', e => { if (e.target.id === 'scrim') closeSheet(); });
+
+function selectInput(id) {
+  selectedInput = id;
+  document.querySelectorAll('#view .row.sel').forEach(r => r.classList.remove('sel'));
+  const row = document.getElementById('row-' + id);
+  if (row) { row.classList.add('sel'); row.scrollIntoView({ block: 'center', behavior: 'smooth' }); row.querySelector('select').focus({ preventScroll: true }); }
+}
+
+render();
+requestAnimationFrame(poll);
+log('Connect the Uno on this tab, then press any controller button.');
+</script>
+</body>
+</html>

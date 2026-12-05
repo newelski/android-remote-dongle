@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Arduino / Genuino (ATmega16U2 USB chip) -->
+    <usb-device vendor-id="9025" />
+    <usb-device vendor-id="10755" />
+    <!-- CH340 / CH341 USB chip (many compatible Uno boards) -->
+    <usb-device vendor-id="6790" />
+    <!-- FTDI and CP210x adapters -->
+    <usb-device vendor-id="1027" />
+    <usb-device vendor-id="4292" />
+</resources>
