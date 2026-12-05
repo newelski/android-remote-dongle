@@ -9,3 +9,7 @@ captures/
 .externalNativeBuild/
 .cxx/
 app/debug.keystore
+
+# Local helper scripts (never published)
+publish.sh
+publish.bat
