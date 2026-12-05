@@ -6,11 +6,13 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write   # needed to publish the APK as a GitHub Release
+  contents: write   # publish the APK (and build errors) as Releases
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
 
@@ -24,15 +26,31 @@ jobs:
           gradle-version: "8.11.1"
 
       - name: Build
-        run: gradle assembleDebug -PversionCode=${{ github.run_number }} --stacktrace
+        shell: bash
+        run: |
+          set -o pipefail
+          gradle assembleDebug -PversionCode=${{ github.run_number }} --console=plain 2>&1 | tee build.log
+
+      - name: Publish build errors (readable without signing in)
+        if: failure()
+        shell: bash
+        run: |
+          {
+            echo "Build #${{ github.run_number }} failed (commit ${GITHUB_SHA::7})."
+            echo
+            echo '```'
+            grep -E '^e: |error:|What went wrong|Could not|> ' build.log | grep -v '^> Task' | head -200
+            echo '```'
+          } > errors.md
+          gh release delete build-errors --yes --cleanup-tag || true
+          gh release create build-errors --prerelease --title "Build #${{ github.run_number }} errors" --notes-file errors.md --target "$GITHUB_SHA"
+
+      - name: Clear old build errors
+        shell: bash
+        run: gh release delete build-errors --yes --cleanup-tag || true
 
       - name: Name the APK
         run: cp app/build/outputs/apk/debug/app-debug.apk IR-Remote-${{ github.run_number }}.apk
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: IR-Remote-${{ github.run_number }}
-          path: IR-Remote-${{ github.run_number }}.apk
 
       - name: Publish release (download this on the phone)
         uses: softprops/action-gh-release@v2
