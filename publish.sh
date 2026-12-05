@@ -8,12 +8,16 @@
 set -e
 cd "$(dirname "$0")"
 
+REMOTE_URL=git@github.com:newelski/android-remote-dongle.git
+
 if [ ! -d .git ]; then
   echo "First run: connecting this folder to GitHub..."
   git init -b main
-  git remote add origin https://github.com/newelski/android-remote-dongle.git
+  git remote add origin "$REMOTE_URL"
   git fetch origin
   if git rev-parse --verify -q origin/main >/dev/null; then git reset -q origin/main; fi
+else
+  git remote set-url origin "$REMOTE_URL"   # keep using SSH
 fi
 
 # Build instructions live one folder up (Claude can't write .github folders directly)
