@@ -1,3 +1,5 @@
+import java.util.Base64
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -8,7 +10,7 @@ plugins {
 val keystoreFile = file("debug.keystore")
 val keystoreText = file("debug.keystore.b64")
 if (!keystoreFile.exists() && keystoreText.exists()) {
-    keystoreFile.writeBytes(java.util.Base64.getMimeDecoder().decode(keystoreText.readText()))
+    keystoreFile.writeBytes(Base64.getMimeDecoder().decode(keystoreText.readText()))
 }
 
 // GitHub Actions passes the run number, so every build installs over the last one

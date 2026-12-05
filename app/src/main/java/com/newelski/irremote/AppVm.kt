@@ -58,7 +58,7 @@ class AppVm(app: Application) : AndroidViewModel(app) {
     private val bridge = UsbBridge(app,
         onLine = ::handleLine,
         onOpened = ::onOpened,
-        onClosed = { reason -> link = Link.OFF; fwVersion = null; addLog(reason); releaseActive(send = false) },
+        onClosed = { reason -> link = Link.OFF; fwVersion = null; addLog(reason); releaseActive(notifyUno = false) },
         onInfo = { msg -> addLog(msg); showToast(msg) },
     )
 
@@ -157,10 +157,10 @@ class AppVm(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private fun releaseActive(send: Boolean = true) {
+    private fun releaseActive(notifyUno: Boolean = true) {
         if (active == null) return
         active = null
-        if (send) send("U", quiet = true)
+        if (notifyUno) send("U", quiet = true)
     }
 
     fun tapCode(dev: Device, code: IrCode) {
